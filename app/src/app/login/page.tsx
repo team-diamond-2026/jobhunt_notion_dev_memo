@@ -65,6 +65,8 @@ export default function LoginPage() {
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [termsAccepted, setTermsAccepted] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -92,6 +94,8 @@ export default function LoginPage() {
     setMode(nextMode);
     setError(null);
     setSuccessMessage(null);
+    setConfirmPassword("");
+    setTermsAccepted(false);
   };
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
@@ -119,7 +123,27 @@ export default function LoginPage() {
           return;
         }
 
-        await signUp(email, password, displayName);
+        if (!displayName.trim()) {
+          setError("表示名を入力してください。");
+          return;
+        }
+
+        if (password.length < 6) {
+          setError("パスワードは6文字以上で入力してください。");
+          return;
+        }
+
+        if (password !== confirmPassword) {
+          setError("パスワードと確認用パスワードが一致しません。");
+          return;
+        }
+
+        if (!termsAccepted) {
+          setError("利用規約と注意事項に同意してください。");
+          return;
+        }
+
+        await signUp(email, password, displayName.trim());
         setSuccessMessage(
           "アカウントを作成しました。確認メールを送信したので、メール内のリンクを開いてからログインしてください。",
         );
@@ -127,13 +151,14 @@ export default function LoginPage() {
         setDisplayName("");
         setEmail("");
         setPassword("");
+        setConfirmPassword("");
+        setTermsAccepted(false);
         setSignUpCooldown(60);
         return;
       }
 
       const { user } = await signIn(email, password);
       router.push(getDefaultViewPath(user?.user_metadata?.settings));
-      router.refresh();
     } catch (err) {
       setError(getFriendlyError(err));
     } finally {
@@ -148,12 +173,11 @@ export default function LoginPage() {
       : "ログイン";
 
   return (
-    <main className="min-h-dvh bg-gray-50 px-4 py-6 sm:px-6 sm:py-12 lg:px-8">
-      <div className="mx-auto flex min-h-[calc(100dvh-3rem)] w-full max-w-md items-center sm:min-h-[calc(100dvh-6rem)]">
-        <section className="ui-auth-card w-full space-y-8">
+    <main className="min-h-screen bg-gray-50 px-4 py-12 sm:px-6 lg:px-8">
+      <div className="mx-auto flex min-h-[calc(100vh-6rem)] w-full max-w-md items-center">
+        <section className="w-full space-y-8">
           <header className="text-center">
-            <p className="ui-eyebrow">SHUKATSU OS</p>
-            <h1 className="text-2xl sm:text-3xl font-bold text-gray-900">{title}</h1>
+            <h1 className="text-3xl font-bold text-gray-900">{title}</h1>
             <p className="mt-3 text-sm text-gray-600">
               {isReset
                 ? "登録済みのメールアドレスに再設定リンクを送ります。"
@@ -162,14 +186,14 @@ export default function LoginPage() {
           </header>
 
           {error && (
-            <div className="ui-feedback ui-feedback-error" role="alert">
-              <p className="text-sm font-medium">{error}</p>
+            <div className="rounded-md bg-red-50 p-4">
+              <p className="text-sm font-medium text-red-800">{error}</p>
             </div>
           )}
 
           {successMessage && (
-            <div className="ui-feedback ui-feedback-success" role="status">
-              <p className="text-sm font-medium">
+            <div className="rounded-md bg-green-50 p-4">
+              <p className="text-sm font-medium text-green-800">
                 {successMessage}
               </p>
             </div>
@@ -187,11 +211,12 @@ export default function LoginPage() {
                 <input
                   id="displayName"
                   type="text"
-                  autoComplete="nickname"
                   value={displayName}
                   onChange={(event) => setDisplayName(event.target.value)}
                   placeholder="山田 太郎"
-                  className="ui-field"
+                  autoComplete="name"
+                  required
+                  className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 sm:text-sm"
                 />
               </div>
             )}
@@ -207,12 +232,11 @@ export default function LoginPage() {
                 id="email"
                 type="email"
                 autoComplete="email"
-                autoCapitalize="none"
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
                 placeholder="you@example.com"
                 required
-                className="ui-field"
+                className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 sm:text-sm"
               />
             </div>
 
@@ -233,15 +257,56 @@ export default function LoginPage() {
                   placeholder="6文字以上"
                   minLength={6}
                   required
-                  className="ui-field"
+                  className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 sm:text-sm"
+                />
+                {isSignUp && (
+                  <p className="mt-1 text-xs text-gray-600">
+                    パスワードは6文字以上で入力してください。
+                  </p>
+                )}
+              </div>
+            )}
+
+            {isSignUp && (
+              <div>
+                <label
+                  htmlFor="confirmPassword"
+                  className="block text-sm font-medium text-gray-700"
+                >
+                  パスワード（確認）
+                </label>
+                <input
+                  id="confirmPassword"
+                  type="password"
+                  autoComplete="new-password"
+                  value={confirmPassword}
+                  onChange={(event) => setConfirmPassword(event.target.value)}
+                  placeholder="もう一度入力してください"
+                  minLength={6}
+                  required
+                  className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 sm:text-sm"
                 />
               </div>
+            )}
+
+            {isSignUp && (
+              <label className="flex items-start gap-3 rounded-md bg-gray-50 p-3 text-sm text-gray-700">
+                <input
+                  type="checkbox"
+                  checked={termsAccepted}
+                  onChange={(event) => setTermsAccepted(event.target.checked)}
+                  className="mt-1 h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                />
+                <span>
+                  利用規約と注意事項を確認し、入力した情報を就活管理のために保存することに同意します。
+                </span>
+              </label>
             )}
 
             <button
               type="submit"
               disabled={isLoading || (isSignUp && signUpCooldown > 0)}
-              className="ui-button ui-primary w-full"
+              className="flex w-full justify-center rounded-md border border-transparent bg-blue-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {isLoading
                 ? "処理中..."
@@ -260,7 +325,7 @@ export default function LoginPage() {
               <button
                 type="button"
                 onClick={() => switchMode("reset")}
-                className="ui-link"
+                className="text-blue-600 hover:text-blue-500"
               >
                 パスワードを忘れた方
               </button>
@@ -271,7 +336,7 @@ export default function LoginPage() {
                 <button
                   type="button"
                   onClick={() => switchMode("login")}
-                  className="ui-link"
+                  className="text-blue-600 hover:text-blue-500"
                 >
                   ログイン画面に戻る
                 </button>
@@ -279,7 +344,7 @@ export default function LoginPage() {
                 <button
                   type="button"
                   onClick={() => switchMode("signup")}
-                  className="ui-link"
+                  className="text-blue-600 hover:text-blue-500"
                 >
                   アカウントを作成する
                 </button>
@@ -290,7 +355,7 @@ export default function LoginPage() {
               <button
                 type="button"
                 onClick={() => switchMode("login")}
-                className="ui-link"
+                className="text-blue-600 hover:text-blue-500"
               >
                 ログイン画面に戻る
               </button>
