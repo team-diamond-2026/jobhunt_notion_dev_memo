@@ -1,10 +1,30 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { canAdvanceSelectionStatus, isSelectionStatus, normalizeSelectionStatus, SELECTION_CONFLICT_MESSAGE } from "../../../lib/selection-status";
+import { canAdvanceSelectionStatus, isSelectionStatus, normalizeSelectionStatus, SELECTION_CONFLICT_MESSAGE, type SelectionCompany } from "../../../lib/selection-status";
 import { createClient } from "../../../lib/supabase/server";
 
-type UpdateSelectionResult = { ok: true } | { ok: false; error: string };
+type UpdateSelectionResult = { ok: true } | { ok: false; error: string } | { ok: false; outcomeUnknown: true };
+
+type ReadSelectionBoardResult =
+  | { ok: true; companies: SelectionCompany[] }
+  | { ok: false; reason: "unauthenticated" | "unavailable" };
+
+export async function readSelectionBoard(): Promise<ReadSelectionBoardResult> {
+  const supabase = await createClient();
+  const { data: { user }, error: authError } = await supabase.auth.getUser();
+
+  if (authError || !user) return { ok: false, reason: "unauthenticated" };
+
+  const { data, error } = await supabase
+    .from("companies")
+    .select("id,company_name,industry,motivation_level,memo,selection_status,updated_at")
+    .eq("user_id", user.id)
+    .order("updated_at", { ascending: false });
+
+  if (error) return { ok: false, reason: "unavailable" };
+  return { ok: true, companies: data ?? [] };
+}
 
 export async function updateSelectionStatus(
   companyId: string,
@@ -56,13 +76,17 @@ export async function updateSelectionStatus(
     .eq("id", companyId)
     .eq("user_id", user.id)
     .eq("updated_at", company.updated_at);
-  const { data, error } = await (company.selection_status === null
+  const { data, error, status: responseStatus } = await (company.selection_status === null
     ? update.is("selection_status", null)
     : update.eq("selection_status", company.selection_status))
     .select("id,selection_status,updated_at")
     .maybeSingle();
 
   if (error) {
+    // A transport or gateway failure can hide a committed update.
+    if (responseStatus === 0 || responseStatus === 502 || responseStatus === 503 || responseStatus === 504) {
+      return { ok: false, outcomeUnknown: true };
+    }
     return { ok: false, error: "選考ステータスを保存できませんでした。もう一度お試しください。" } as const;
   }
   if (!data) return { ok: false, error: SELECTION_CONFLICT_MESSAGE };
