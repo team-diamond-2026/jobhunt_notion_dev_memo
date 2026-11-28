@@ -50,6 +50,8 @@ Shukatsu OSでは、就活に必要な情報を1つの画面群でつなぎ、
 - カレンダー
 - テンプレート機能
 
+実装状況・担当者・関連PR・残る公開前確認は [MVP実装トラッキング（#22）](docs/22_mvp-tracking.md) で確認できます。必須機能と追加機能の区分は [MVP定義](docs/11_MVP定義.md) を参照してください。
+
 ## 技術候補
 - Frontend: Next.js
 - UI: Tailwind CSS / shadcn/ui
@@ -73,6 +75,7 @@ Shukatsu OSでは、就活に必要な情報を1つの画面群でつなぎ、
 - [14_ダッシュボードKPI定義](docs/14_ダッシュボードKPI定義.md)
 - [13_Supabase Auth設定手順](docs/13_Supabase%20Auth設定手順.md)
 - [21_選考ステータス保存方針（#32）](docs/21_選考ステータス保存方針.md)
+- [MVP実装トラッキング（#22）](docs/22_mvp-tracking.md)
 
 ## リポジトリ運用の基本
 - 仕様は docs 配下に追記する
