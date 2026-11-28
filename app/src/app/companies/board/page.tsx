@@ -1,34 +1,19 @@
 import Link from "next/link";
 import { PageHeading } from "@/components/page-heading";
 import { redirect } from "next/navigation";
-import { createClient } from "../../../lib/supabase/server";
-import { isSelectionStatus, SELECTION_STATUS_OPTIONS, type SelectionCompany } from "../../../lib/selection-status";
+import { isSelectionStatus, SELECTION_STATUS_OPTIONS } from "../../../lib/selection-status";
+import { readSelectionBoard } from "./actions";
 import { SelectionBoard } from "./selection-board";
 
 export default async function CompaniesBoardPage({ searchParams }: {
   searchParams: Promise<{ status?: string }>;
 }) {
-  const supabase = await createClient();
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    redirect("/login");
+  const board = await readSelectionBoard();
+  if (!board.ok) {
+    if (board.reason === "unauthenticated") redirect("/login");
+    throw new Error("企業データの取得に失敗しました。");
   }
 
-  const { data, error } = await supabase
-    .from("companies")
-    .select("id,company_name,industry,motivation_level,memo,selection_status,updated_at")
-    .eq("user_id", user.id)
-    .order("updated_at", { ascending: false });
-
-  if (error) {
-    throw new Error(`企業データの取得に失敗しました: ${error.message}`);
-  }
-
-  const companies = (data ?? []) as SelectionCompany[];
   const { status: requestedStatus } = await searchParams;
   const selectedStatus = requestedStatus && isSelectionStatus(requestedStatus) ? requestedStatus : "";
 
@@ -56,7 +41,7 @@ export default async function CompaniesBoardPage({ searchParams }: {
           </form>
         </section>
 
-        <SelectionBoard companies={companies} selectedStatus={selectedStatus} />
+        <SelectionBoard companies={board.companies} selectedStatus={selectedStatus} />
       </main>
     </div>
   );

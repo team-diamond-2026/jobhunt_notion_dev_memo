@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createClient } from "../../../lib/supabase/server";
 import { revalidatePath } from "next/cache";
-import { updateSelectionStatus } from "./actions";
+import { readSelectionBoard, updateSelectionStatus } from "./actions";
 
 vi.mock("../../../lib/supabase/server", () => ({ createClient: vi.fn() }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
@@ -14,6 +14,7 @@ function mockClient({ user = { id: "current-user" } as { id: string } | null, er
     update: vi.fn().mockReturnThis(),
     eq: vi.fn().mockReturnThis(),
     select: vi.fn().mockReturnThis(),
+    order: vi.fn().mockResolvedValue({ data: [], error: null }),
     single: vi.fn().mockResolvedValue({ data: { selection_status: currentStatus, updated_at: updatedAt }, error: null }),
     maybeSingle: vi.fn().mockResolvedValue({ data, error }),
   };
@@ -24,6 +25,30 @@ function mockClient({ user = { id: "current-user" } as { id: string } | null, er
   vi.mocked(createClient).mockResolvedValue(client as unknown as Awaited<ReturnType<typeof createClient>>);
   return { client, query };
 }
+
+describe("readSelectionBoard", () => {
+  beforeEach(() => vi.resetAllMocks());
+
+  it("ボードの再取得をログイン中の所有者に限定する", async () => {
+    const { query } = mockClient();
+    const company = { id, selection_status: "一次面接", updated_at: updatedAt };
+    query.order.mockResolvedValue({ data: [company], error: null });
+
+    expect(await readSelectionBoard()).toEqual({ ok: true, companies: [company] });
+    expect(query.eq).toHaveBeenCalledWith("user_id", "current-user");
+    expect(query.order).toHaveBeenCalledWith("updated_at", { ascending: false });
+  });
+
+  it("未ログインとDBエラーを空のボードとして返さない", async () => {
+    const { client } = mockClient({ user: null });
+    expect(await readSelectionBoard()).toEqual({ ok: false, reason: "unauthenticated" });
+    expect(client.from).not.toHaveBeenCalled();
+
+    const { query } = mockClient();
+    query.order.mockResolvedValue({ data: null, error: { message: "database error" } });
+    expect(await readSelectionBoard()).toEqual({ ok: false, reason: "unavailable" });
+  });
+});
 
 describe("updateSelectionStatus", () => {
   beforeEach(() => vi.resetAllMocks());
@@ -69,6 +94,16 @@ describe("updateSelectionStatus", () => {
     expect(await updateSelectionStatus(id, "内定", "応募済み", updatedAt))
       .toMatchObject({ ok: false, error: expect.stringContaining("別の画面") });
     expect(query.eq).toHaveBeenCalledWith("updated_at", updatedAt);
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it.each([0, 502, 503, 504])("保存応答を受け取れない場合は結果不明を返す: %s", async (status) => {
+    const { query } = mockClient();
+    query.maybeSingle.mockResolvedValue({ data: null, error: { message: "network error" }, status });
+
+    expect(await updateSelectionStatus(id, "内定", "応募済み", updatedAt))
+      .toEqual({ ok: false, outcomeUnknown: true });
+    expect(query.update).toHaveBeenCalledOnce();
     expect(revalidatePath).not.toHaveBeenCalled();
   });
 
