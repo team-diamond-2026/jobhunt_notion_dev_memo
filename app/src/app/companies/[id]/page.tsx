@@ -1,16 +1,22 @@
 import Link from "next/link";
+import { getInterviewLogs } from "../../interviews/data";
+import { InterviewList } from "../../interviews/interview-list";
+import { interviewButton, interviewLink } from "../../interviews/styles";
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "../../../lib/supabase/server";
 import { updateCompany } from "../actions";
 import {
   getSelectionStatusIndex,
+  normalizeSelectionStatus,
+  SELECTION_CONFLICT_MESSAGE,
   SELECTION_STATUS_OPTIONS,
 } from "../../../lib/selection-status";
-import { normalizeTaskPriority } from "../../../lib/task";
+import { DeadlineFields, type DeadlineTask } from "../deadline-fields";
 
 type Company = {
   id: string;
   user_id: string;
+  workspace_id: string;
   company_name: string;
   industry: string | null;
   industry_category: string | null;
@@ -21,16 +27,11 @@ type Company = {
   updated_at: string;
 };
 
-type DeadlineTask = {
-  title: string;
-  due_date: string;
-  priority: string;
-};
-
 type PageProps = {
   params: Promise<{
     id: string;
   }>;
+  searchParams: Promise<{ error?: string }>;
 };
 
 function formatDateTime(value: string) {
@@ -44,8 +45,9 @@ function getProgressIndex(status: string) {
   return getSelectionStatusIndex(status);
 }
 
-export default async function CompanyDetailPage({ params }: PageProps) {
+export default async function CompanyDetailPage({ params, searchParams }: PageProps) {
   const { id } = await params;
+  const { error: updateError } = await searchParams;
 
   const supabase = await createClient();
 
@@ -68,54 +70,38 @@ export default async function CompanyDetailPage({ params }: PageProps) {
     notFound();
   }
 
-  const company = data as Company;
+  const company = {
+    ...data,
+    selection_status: normalizeSelectionStatus(data.selection_status),
+  } as Company;
   const { data: deadlineTask, error: deadlineTaskError } = await supabase
     .from("tasks")
-    .select("title, due_date, priority")
+    .select("id, title, due_date, priority, updated_at")
     .eq("related_company_id", company.id)
+    .eq("workspace_id", company.workspace_id)
+    .in("status", ["todo", "doing"])
+    .not("due_date", "is", null)
     .order("due_date", { ascending: true })
+    .order("id", { ascending: true })
     .limit(1)
     .maybeSingle();
 
-  if (deadlineTaskError) {
-    throw new Error(`締切タスクの取得に失敗しました: ${deadlineTaskError.message}`);
-  }
 
+  const interviewLogs = await getInterviewLogs(supabase, user.id, company.id);
   const progressIndex = getProgressIndex(company.selection_status);
   const motivationLevel = Math.min(Math.max(company.motivation_level, 0), 5);
 
   return (
-    <div className="min-h-screen bg-slate-100">
-      <nav className="border-b bg-white">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4">
-          <Link href="/companies" className="text-blue-600 hover:underline">
-            企業一覧へ戻る
-          </Link>
-
-          <div className="flex items-center gap-3">
-            <Link
-              href={`/companies/${company.id}/edit`}
-              className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
-            >
-              詳細編集
-            </Link>
-
-            <form action="/logout" method="post">
-              <button
-                type="submit"
-                className="rounded-md bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700"
-              >
-                ログアウト
-              </button>
-            </form>
-          </div>
-        </div>
-      </nav>
-
-      <main className="mx-auto max-w-6xl px-4 py-8">
+    <div className="ui-workspace">
+      <main id="main-content" className="ui-main [overflow-wrap:anywhere]">
+        <nav aria-label="企業詳細の操作" className="mb-5 flex flex-wrap gap-2">
+          <Link href="/companies" className="ui-button ui-secondary">企業一覧へ戻る</Link>
+          <Link href="/companies/board" className="ui-button ui-secondary">選考ボードへ戻る</Link>
+          <Link href={`/companies/${company.id}/edit`} className="ui-button ui-primary">詳細編集</Link>
+        </nav>
         <header className="mb-8">
           <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
-            <div>
+            <div className="min-w-0">
               <p className="text-sm font-medium text-slate-500">企業詳細</p>
               <h1 className="mt-2 text-3xl font-bold text-slate-950">
                 {company.company_name}
@@ -137,8 +123,8 @@ export default async function CompanyDetailPage({ params }: PageProps) {
         </header>
 
         <div className="grid gap-6 lg:grid-cols-[1.4fr_0.8fr]">
-          <section className="space-y-6">
-            <div className="rounded-xl bg-white p-6 shadow">
+          <section className="min-w-0 space-y-6">
+            <div className="ui-panel">
               <h2 className="text-xl font-bold text-slate-950">基本情報</h2>
 
               <dl className="mt-5 grid gap-4 sm:grid-cols-2">
@@ -172,7 +158,7 @@ export default async function CompanyDetailPage({ params }: PageProps) {
               </dl>
             </div>
 
-            <div className="rounded-xl bg-white p-6 shadow">
+            <div className="ui-panel">
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                 <h2 className="text-xl font-bold text-slate-950">
                   選考履歴・現在地
@@ -221,7 +207,7 @@ export default async function CompanyDetailPage({ params }: PageProps) {
               </ol>
             </div>
 
-            <div className="rounded-xl bg-white p-6 shadow">
+            <div className="ui-panel">
               <h2 className="text-xl font-bold text-slate-950">メモ</h2>
               <div className="mt-4 min-h-32 rounded-lg border border-slate-200 bg-slate-50 p-4">
                 <p className="whitespace-pre-wrap text-slate-800">
@@ -231,9 +217,18 @@ export default async function CompanyDetailPage({ params }: PageProps) {
             </div>
           </section>
 
-          <aside className="space-y-6">
-            <form action={updateCompany} className="rounded-xl bg-white p-6 shadow">
+          <aside className="min-w-0 space-y-6">
+            <section aria-labelledby="company-interviews" className="min-w-0 space-y-4 [overflow-wrap:anywhere]">
+              <h2 id="company-interviews" className="text-xl font-bold text-slate-950">面接ログ</h2>
+              <div className="flex flex-col gap-2">
+                <Link href={`/interviews/new?company_id=${company.id}`} className={interviewButton}>この企業の面接を記録</Link>
+                <Link href={`/interviews?company_id=${company.id}`} className={interviewLink}>この企業の面接ログ一覧</Link>
+              </div>
+              <InterviewList logs={interviewLogs} companyId={company.id} />
+            </section>
+            <form id="company-update" action={updateCompany} className="scroll-mt-4 rounded-xl bg-white p-4 shadow sm:p-6">
               <input type="hidden" name="company_id" value={company.id} />
+              <input type="hidden" name="expected_updated_at" value={company.updated_at} />
               <input
                 type="hidden"
                 name="company_name"
@@ -248,6 +243,9 @@ export default async function CompanyDetailPage({ params }: PageProps) {
               <input type="hidden" name="industry_other" value="" />
 
               <h2 className="text-xl font-bold text-slate-950">詳細を更新</h2>
+              {updateError === "conflict" && (
+                <p role="alert" className="mt-3 rounded-md bg-red-50 p-3 text-sm text-red-800">{SELECTION_CONFLICT_MESSAGE}</p>
+              )}
 
               <div className="mt-5 space-y-4">
                 <div>
@@ -261,7 +259,7 @@ export default async function CompanyDetailPage({ params }: PageProps) {
                     id="motivation_level"
                     name="motivation_level"
                     defaultValue={String(company.motivation_level)}
-                    className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-slate-950"
+                    className="mt-1 min-h-11 w-full rounded-md border border-slate-300 px-3 py-2 text-base text-slate-950"
                   >
                     <option value="0">0</option>
                     <option value="1">1</option>
@@ -283,7 +281,7 @@ export default async function CompanyDetailPage({ params }: PageProps) {
                     id="selection_status"
                     name="selection_status"
                     defaultValue={company.selection_status}
-                    className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-slate-950"
+                    className="mt-1 min-h-11 w-full rounded-md border border-slate-300 px-3 py-2 text-base text-slate-950"
                   >
                     {SELECTION_STATUS_OPTIONS.map((status, index) => (
                       <option
@@ -297,61 +295,11 @@ export default async function CompanyDetailPage({ params }: PageProps) {
                   </select>
                 </div>
 
-                <div>
-                  <label
-                    htmlFor="deadline_title"
-                    className="block text-sm font-medium text-slate-700"
-                  >
-                    締切タスク名
-                  </label>
-                  <input
-                    id="deadline_title"
-                    name="deadline_title"
-                    type="text"
-                    defaultValue={(deadlineTask as DeadlineTask | null)?.title ?? ""}
-                    placeholder="例: ESを提出する"
-                    className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-slate-950"
-                  />
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="deadline_date"
-                    className="block text-sm font-medium text-slate-700"
-                  >
-                    締切日
-                  </label>
-                  <input
-                    id="deadline_date"
-                    name="deadline_date"
-                    type="date"
-                    defaultValue={
-                      (deadlineTask as DeadlineTask | null)?.due_date?.slice(0, 10) ?? ""
-                    }
-                    className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-slate-950"
-                  />
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="deadline_priority"
-                    className="block text-sm font-medium text-slate-700"
-                  >
-                    締切の優先度
-                  </label>
-                  <select
-                    id="deadline_priority"
-                    name="deadline_priority"
-                    defaultValue={normalizeTaskPriority(
-                      String((deadlineTask as DeadlineTask | null)?.priority ?? "medium"),
-                    )}
-                    className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-slate-950"
-                  >
-                    <option value="low">低</option>
-                    <option value="medium">中</option>
-                    <option value="high">高</option>
-                  </select>
-                </div>
+                {deadlineTaskError ? (
+                  <p role="status" className="text-sm text-amber-900">締切タスクを取得できませんでした。企業情報は更新できます。</p>
+                ) : (
+                  <DeadlineFields task={deadlineTask as DeadlineTask | null} />
+                )}
 
                 <div>
                   <label
@@ -365,20 +313,20 @@ export default async function CompanyDetailPage({ params }: PageProps) {
                     name="memo"
                     rows={8}
                     defaultValue={company.memo ?? ""}
-                    className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-slate-950"
+                    className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-base text-slate-950"
                   />
                 </div>
 
                 <button
                   type="submit"
-                  className="w-full rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+                  className="min-h-11 w-full rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
                 >
                   更新する
                 </button>
               </div>
             </form>
 
-            <div className="rounded-xl bg-white p-6 shadow">
+            <div className="ui-panel">
               <h2 className="text-xl font-bold text-slate-950">関連導線</h2>
               <div className="mt-4 grid gap-3">
                 <Link
@@ -392,6 +340,18 @@ export default async function CompanyDetailPage({ params }: PageProps) {
                   className="rounded-md bg-slate-200 px-4 py-2 text-center text-sm font-medium text-slate-950 hover:bg-slate-300"
                 >
                   企業情報を編集
+                </Link>
+                <Link
+                  href={`/es?company=${company.id}`}
+                  className="rounded-md bg-emerald-600 px-4 py-2 text-center text-sm font-medium text-white hover:bg-emerald-700"
+                >
+                  この企業のESを見る
+                </Link>
+                <Link
+                  href={`/es/new?company=${company.id}`}
+                  className="rounded-md border border-emerald-300 px-4 py-2 text-center text-sm font-medium text-emerald-700 hover:bg-emerald-50"
+                >
+                  ESを新規作成
                 </Link>
               </div>
             </div>

@@ -213,6 +213,7 @@ export default function LoginPage() {
                 <input
                   id="displayName"
                   type="text"
+                  autoComplete="nickname"
                   value={displayName}
                   onChange={(event) => setDisplayName(event.target.value)}
                   placeholder="山田 太郎"
