@@ -1,5 +1,11 @@
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
+## タスク・締切管理（Issue #20）
+
+既存MVPマイグレーションの後に、リポジトリルートの `supabase/migrations/202611280001_task_management_access.sql` を適用してください。`/tasks` で登録・編集・削除・完了切替、企業/状態別の絞り込みができます。ホームと月/週カレンダーにも未完了タスクを反映します。既存の企業締切タスクと同じ保存元・期限形式を利用します。
+
+仕様・DB権限・検証手順は [タスク・締切管理](../docs/22_タスク・締切管理.md) を参照してください。`npm test` はフォーム/認証/集計/月週連携と、実際のSQLを使ったタスクRLSの検証を含みます。
+
 ## Getting Started
 
 First, run the development server:

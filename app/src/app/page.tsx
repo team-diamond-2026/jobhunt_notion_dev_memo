@@ -1,3 +1,5 @@
+import { loadTaskData } from "@/lib/supabase/tasks";
+import { TaskSummary } from "./tasks/task-summary";
 import { StatusBadge } from "@/components/status-badge";
 import { PageHeading } from "@/components/page-heading";
 import Link from "next/link";
@@ -77,6 +79,7 @@ export default async function Home() {
     selection_status: normalizeSelectionStatus(company.selection_status),
   }));
 
+  const taskData = await loadTaskData(supabase, user.id);
   const todayKey = todayDateKey();
   const weekPeriod = getCalendarPeriod("week", todayKey);
   const { data: workspaces, error: workspacesError } = await supabase
@@ -289,6 +292,8 @@ export default async function Home() {
             </article>
           ))}
         </section>
+
+        <TaskSummary {...taskData} today={todayKey} />
 
         <UpcomingEvents events={upcomingEvents} hasError={Boolean(eventError)} />
 

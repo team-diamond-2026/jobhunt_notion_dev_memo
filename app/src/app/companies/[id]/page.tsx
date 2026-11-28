@@ -97,6 +97,7 @@ export default async function CompanyDetailPage({ params, searchParams }: PagePr
         <nav aria-label="企業詳細の操作" className="mb-5 flex flex-wrap gap-2">
           <Link href="/companies" className="ui-button ui-secondary">企業一覧へ戻る</Link>
           <Link href="/companies/board" className="ui-button ui-secondary">選考ボードへ戻る</Link>
+          <Link href={`/tasks?company=${company.id}`} className="ui-button ui-secondary">関連タスクを確認・追加</Link>
           <Link href={`/companies/${company.id}/edit`} className="ui-button ui-primary">詳細編集</Link>
         </nav>
         <header className="mb-8">

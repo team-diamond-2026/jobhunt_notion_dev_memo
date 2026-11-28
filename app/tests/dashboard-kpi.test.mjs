@@ -43,6 +43,8 @@ const companies = [
 function loadPage(records = companies, { events = [], todayTasks = [], weeklyTasks = [] } = {}) {
   let taskQueryCount = 0;
   const dependencies = {
+    "@/lib/supabase/tasks": { loadTaskData: async () => ({ tasks: [], companies: [], error: null }) },
+    "./tasks/task-summary": { TaskSummary: () => null },
     "react/jsx-runtime": jsxRuntime,
     "next/link": { default: ({ children, ...props }) => React.createElement("a", props, children) },
     "next/navigation": { redirect(url) { throw new Error(`REDIRECT:${url}`); } },
