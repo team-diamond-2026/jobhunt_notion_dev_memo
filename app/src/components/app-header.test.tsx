@@ -18,6 +18,7 @@ describe("共通ナビゲーション", () => {
     ["/companies/board", "選考ボード"],
     ["/interviews", "面接ログ"],
     ["/interviews/interview-1/edit", "面接ログ"],
+    ["/tasks", "タスク・締切"],
     ["/calendar", "カレンダー"],
     ["/calendar/events/new", "カレンダー"],
     ["/calendar/events/event-1/edit", "カレンダー"],

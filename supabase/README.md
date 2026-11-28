@@ -32,6 +32,8 @@ This directory contains the reproducible database setup for the Shukatsu OS MVP.
 
 ## MVP tables
 
+Issue #20 のタスク画面を使う前に `migrations/202611280001_task_management_access.sql` を適用します。既存の `tasks` に認証済みユーザーのCRUD権限を付与し、関連企業を同一ワークスペースの本人所有企業に限定します。既存データと期限の型は維持します。
+
 The migration creates these tables:
 
 - `users`

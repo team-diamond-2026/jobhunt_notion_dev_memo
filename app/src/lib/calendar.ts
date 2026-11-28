@@ -54,6 +54,7 @@ type DateParts = {
 const DATE_KEY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 const EVENT_TYPE_LABELS: Record<string, string> = {
+  task_deadline: "タスク期限",
   briefing: "説明会",
   seminar: "説明会",
   interview: "面接",
@@ -62,6 +63,7 @@ const EVENT_TYPE_LABELS: Record<string, string> = {
 };
 
 const EVENT_TYPE_STYLES: Record<string, string> = {
+  task_deadline: "border-amber-200 bg-amber-50 text-amber-900",
   briefing: "border-sky-200 bg-sky-50 text-sky-800",
   seminar: "border-sky-200 bg-sky-50 text-sky-800",
   interview: "border-violet-200 bg-violet-50 text-violet-800",
