@@ -24,6 +24,11 @@ This directory contains the reproducible database setup for the Shukatsu OS MVP.
 - `migrations/202611210001_company_deadline_atomic_rpc.sql`
   - Saves a company and its deadline task in one transaction. The functions use the signed-in user's permissions and the existing company, workspace, and task RLS policies.
   - Apply before enabling deadline saves in the company forms.
+- `migrations/20261128053000_calendar_authenticated_access.sql`
+  - Adds the calendar's explicit Data API grants for signed-in users in projects without automatic table grants.
+  - Requires the MVP RLS policies on events, workspaces, and companies. Event writes are limited to the fields used by the calendar forms, with ownership enforced by RLS.
+- `checks/calendar_access.sql`
+  - Checks the required calendar grants and ownership policies without reading application rows or changing the database.
 
 ## MVP tables
 
@@ -97,6 +102,12 @@ This means the current companies list, detail, edit, delete, and dashboard queri
    ```
 
 3. Confirm that Supabase Auth email settings and redirect URLs match the deployed app URL.
+
+## Calendar verification
+
+1. After migrations, run `supabase/checks/calendar_access.sql` in the target SQL Editor. Every row should be `true`.
+2. In a verification environment, use a test account to create and edit an event. Reload and check the saved values in the month and week views and the event detail.
+3. Use a second test account to confirm the event is absent from its calendar and its edit page is inaccessible. Delete the test event from the original account and confirm it disappears after reload.
 
 ## RLS model
 
