@@ -49,6 +49,8 @@ for responsive layout and theme checks.
 
 ## 選考ボードの検証
 
+対象Supabaseでマイグレーション適用後、`supabase/checks/selection_board_access.sql` をSQL Editorで実行し、8項目すべてが `true` になることを確認します。
+
 `npm test` で、ステータス更新の認証・所有者制限・入力検証と、ボードの移動・保存失敗時の復元を検証できます。Supabaseへの接続はモックされるため、テストで実際の企業情報は変更しません。
 
 実環境では、ログイン後に「企業一覧」→「選考ボード」へ進み、次を確認します。
