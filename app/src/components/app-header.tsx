@@ -11,6 +11,7 @@ const links = [
   { href: "/tasks", label: "タスク・締切" },
   { href: "/calendar", label: "カレンダー" },
   { href: "/es", label: "ES管理" },
+  { href: "/pages", label: "就活ノート" },
   { href: "/settings", label: "設定" },
 ];
 
