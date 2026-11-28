@@ -9,6 +9,7 @@ import typescript from "typescript";
 import { PGlite } from "@electric-sql/pglite";
 import * as es from "../src/lib/es.ts";
 import * as templates from "../src/lib/es-templates.ts";
+import * as submission from "../src/lib/es-submission.ts";
 
 const OWNER = "10000000-0000-4000-8000-000000000001";
 const OTHER = "10000000-0000-4000-8000-000000000002";
@@ -42,13 +43,15 @@ function createTestClient(db, getUser) {
   const tables = {
     companies: new Set(["id", "user_id", "company_name"]),
     es_documents: new Set(["id", "company_id", "title", "doc_type", "content", "version", "created_at", "updated_at"]),
+    es_submissions: new Set(["id", "document_id", "user_id", "submitted_at", "company_id", "company_name", "source_version", "title", "doc_type", "content", "created_at"]),
   };
   return {
     auth: { getUser: async () => ({ data: { user: getUser() ? { id: getUser() } : null } }) },
     from(table) {
       assert.ok(table in tables);
       const column = (key) => { assert.ok(tables[table].has(key), key); return `"${key}"`; };
-      let fields = "*", method = "select", values, single = false, order;
+      let fields = "*", method = "select", values, single = false;
+      const orders = [];
       const filters = [];
       const query = {
         select(value) { fields = value.split(",").map(column).join(","); return query; },
@@ -56,7 +59,7 @@ function createTestClient(db, getUser) {
         update(value) { method = "update"; values = value; return query; },
         delete() { method = "delete"; return query; },
         eq(key, value) { filters.push([key, value]); return query; },
-        order(key, options) { order = `${column(key)} ${options.ascending ? "asc" : "desc"}`; return query; },
+        order(key, options) { orders.push(`${column(key)} ${options.ascending ? "asc" : "desc"}`); return query; },
         single() { single = true; return query; },
         maybeSingle() { single = true; return query; },
         then(resolve, reject) {
@@ -73,7 +76,7 @@ function createTestClient(db, getUser) {
                 : method === "delete" ? `delete from ${table}` : `select ${fields} from ${table}`;
               if (filters.length) sql += ` where ${filters.map(([k, v]) => `${column(k)} = ${parameter(v)}`).join(" and ")}`;
               if (method === "update" || method === "delete") sql += ` returning ${fields}`;
-              else if (order) sql += ` order by ${order}`;
+              else if (orders.length) sql += ` order by ${orders.join(",")}`;
             }
             try {
               const { rows } = await db.query(sql, params);
@@ -81,7 +84,7 @@ function createTestClient(db, getUser) {
               const data = JSON.parse(JSON.stringify(rows));
               return { data: single ? data[0] ?? null : data, error: null };
             } catch (error) {
-              return { data: null, error: { message: error.message } };
+              return { data: null, error: { message: error.message, code: error.code } };
             }
           })().then(resolve, reject);
         },
@@ -106,6 +109,7 @@ test("real migrations, ES actions and rendered list/detail agree after saves", a
     create function auth.uid() returns uuid language sql stable as
       $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
     create role authenticated noinherit;
+    create role anon noinherit;
   `);
   // PGlite has gen_random_uuid() built in, but not the pgcrypto extension.
   await db.exec(migration("202606270001_mvp_schema_and_rls.sql").replace('create extension if not exists "pgcrypto";', ""));
@@ -140,6 +144,9 @@ test("real migrations, ES actions and rendered list/detail agree after saves", a
   const checkRows = (await db.query(deploymentCheck)).rows;
   assert.equal(checkRows.length, 8);
   assert.ok(checkRows.every((row) => row.ok), JSON.stringify(checkRows));
+  await db.exec("reset role");
+  await db.exec(migration("202611280001_es_submission_history.sql"));
+  await db.exec("set role authenticated");
   let userId = OWNER;
   const setUser = async (id) => { userId = id; await db.query("select set_config('request.jwt.claim.sub', $1, false)", [id]); };
   await setUser(OWNER);
@@ -158,8 +165,14 @@ test("real migrations, ES actions and rendered list/detail agree after saves", a
     "react/jsx-runtime": jsxRuntime,
     react: React,
     "@/lib/es-templates": templates,
+    "@/lib/es-submission": submission,
   };
   const actions = loadTsx("../src/app/es/actions.ts", dependencies);
+  const submissionActions = loadTsx("../src/app/es/submission-actions.ts", dependencies);
+  dependencies["@/components/es/submission-form"] = loadTsx("../src/components/es/submission-form.tsx", {
+    ...dependencies, "@/app/es/submission-actions": submissionActions,
+  });
+  dependencies["@/components/es/submission-history"] = loadTsx("../src/components/es/submission-history.tsx", dependencies);
   const list = loadTsx("../src/app/es/page.tsx", dependencies).default;
   const detail = loadTsx("../src/app/es/[id]/page.tsx", { ...dependencies, "../actions": actions }).default;
   const formComponent = loadTsx("../src/components/es/es-form.tsx", dependencies);
@@ -256,6 +269,45 @@ test("real migrations, ES actions and rendered list/detail agree after saves", a
     assert.equal((await read(id)).version, 4);
     await db.query("update es_documents set content=content where id=$1", [id]);
     assert.equal((await read(id)).version, 5);
+  });
+
+  await t.test("submission actions capture persisted content, list by submission date, and compare against the edited draft", async () => {
+    const data = new FormData();
+    data.set("document_id", id);
+    data.set("source_version", "5");
+    data.set("submitted_at", "2026-11-28T12:30:00");
+    data.set("content", "untrusted browser content");
+    await assert.rejects(submissionActions.createEsSubmission(undefined, data), /saved=submitted#submission-history/);
+    let html = await detailHtml(id);
+    assert.ok(html.includes("現在の本文と同じ"));
+    assert.ok(html.includes("提出版 v5"));
+    assert.ok(!html.includes("untrusted browser content"));
+    const captured = (await client.from("es_submissions").select("id,content,source_version,submitted_at").eq("document_id", id)).data[0];
+    assert.equal(captured.content, "after-2");
+    assert.equal(captured.source_version, 5);
+    assert.equal(captured.submitted_at, "2026-11-28T03:30:00.000Z");
+    assert.equal((await read(id)).version, 5);
+
+    await assert.rejects(actions.updateEsDocument(undefined, form("after-submission", id)), /saved=updated/);
+    const stale = await submissionActions.createEsSubmission(undefined, data);
+    assert.match(stale.error, /ESが更新されています/);
+    assert.equal(stale.submittedAt, data.get("submitted_at"));
+    data.set("source_version", "6");
+    data.set("submitted_at", "2026-11-27T09:00");
+    await assert.rejects(submissionActions.createEsSubmission(undefined, data), /saved=submitted/);
+    for (let refresh = 0; refresh < 2; refresh++) {
+      html = await detailHtml(id);
+      assert.ok(html.includes("現在の本文と異なります"));
+      assert.ok(html.includes("after-2"));
+      assert.ok(html.includes("after-submission"));
+      assert.ok(html.indexOf("提出版 v5") < html.indexOf("提出版 v6"));
+    }
+    assert.equal((await client.from("es_submissions").select("content").eq("id", captured.id).single()).data.content, captured.content);
+    await setUser(OTHER);
+    assert.equal((await client.from("es_submissions").select("id").eq("document_id", id)).data.length, 0);
+    const blocked = await submissionActions.createEsSubmission(undefined, data);
+    assert.match(blocked.error, /保存できません/);
+    await setUser(OWNER);
   });
 
   await t.test("template chooser preserves the owned company and handles blank/unknown templates", async () => {
