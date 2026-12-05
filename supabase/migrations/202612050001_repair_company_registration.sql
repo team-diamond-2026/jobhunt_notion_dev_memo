@@ -41,10 +41,6 @@ begin
     raise exception 'companies.user_id is required';
   end if;
 
-  insert into public.users (id)
-  values (new.user_id)
-  on conflict (id) do nothing;
-
   if new.workspace_id is null then
     new.workspace_id = public.ensure_default_workspace_for_user(new.user_id);
   end if;
@@ -88,10 +84,6 @@ begin
     raise exception 'authentication required' using errcode = '42501';
   end if;
 
-  insert into public.users (id)
-  values (current_user_id)
-  on conflict (id) do nothing;
-
   company_workspace_id := public.ensure_default_workspace_for_user(current_user_id);
 
   insert into public.companies (
@@ -130,14 +122,6 @@ begin
   end loop;
 end;
 $$;
-
-insert into public.workspaces (user_id, name)
-select users.id, 'Default workspace'
-  from public.users as users
- where not exists (
-   select 1 from public.workspaces
-    where workspaces.user_id = users.id
- );
 
 create or replace function public.create_company_with_deadline(
   p_company_name text,
