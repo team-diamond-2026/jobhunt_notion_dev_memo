@@ -271,6 +271,10 @@ export default async function Home() {
               ESを管理
             </Link>
 
+            <Link href="/pages" className="ui-button ui-secondary">
+              ページ・テンプレートを開く
+            </Link>
+
             <Link
               href={`/companies?status=${SELECTION_STATUS_OPTIONS[0]}`}
               className="ui-button ui-secondary"
