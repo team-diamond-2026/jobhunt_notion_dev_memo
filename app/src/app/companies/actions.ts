@@ -127,7 +127,14 @@ export async function createCompany(formData: FormData) {
         p_deadline_due_date: deadline.due_date,
         p_deadline_priority: deadline.priority,
       })
-    : await supabase.from("companies").insert(companyValues);
+    : await supabase.rpc("create_company", {
+        p_company_name: companyValues.company_name,
+        p_industry_category: companyValues.industry_category,
+        p_industry: companyValues.industry,
+        p_motivation_level: companyValues.motivation_level,
+        p_selection_status: companyValues.selection_status,
+        p_memo: companyValues.memo,
+      });
 
   if (error) {
     throw new Error(`企業登録に失敗しました: ${error.message}`);
