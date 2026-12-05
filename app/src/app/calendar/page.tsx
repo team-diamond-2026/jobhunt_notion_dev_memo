@@ -1,3 +1,5 @@
+import { loadTaskData } from "@/lib/supabase/tasks";
+import { isPendingTask } from "@/lib/tasks";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import {
@@ -44,11 +46,11 @@ function EventLink({
 }) {
   return (
     <Link
-      href={buildCalendarHref(view, anchorKey, event.id)}
+      href={event.event_type === "task_deadline" ? `/tasks?status=pending#task-${event.id.slice(5)}` : buildCalendarHref(view, anchorKey, event.id)}
       className={`block rounded-md border transition hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-blue-600 ${getEventTypeStyle(event.event_type)} ${compact ? "px-1.5 py-1" : "p-3"}`}
     >
       <span className={`${compact ? "text-[11px]" : "text-xs"} block font-medium`}>
-        {getEventTypeLabel(event.event_type)} · {formatEventTime(event.start_at)}
+        {getEventTypeLabel(event.event_type)} · {event.event_type === "task_deadline" ? "終日" : formatEventTime(event.start_at)}
       </span>
       <span className={`${compact ? "truncate text-xs" : "text-sm [overflow-wrap:anywhere]"} mt-0.5 block font-semibold`}>
         {event.title}
@@ -93,6 +95,7 @@ export default async function CalendarPage({ searchParams }: PageProps) {
   const isLocalPreview = process.env.NODE_ENV === "development" && process.env.CALENDAR_PREVIEW === "true";
   const supabase = await createClient();
 
+  let userId: string | null = null;
   if (!isLocalPreview) {
     const {
       data: { user },
@@ -101,6 +104,7 @@ export default async function CalendarPage({ searchParams }: PageProps) {
     if (!user) {
       redirect("/login");
     }
+    userId = user.id;
   }
 
   const params = await searchParams;
@@ -121,8 +125,14 @@ export default async function CalendarPage({ searchParams }: PageProps) {
         .lt("start_at", dateKeyToStartIso(period.endKeyExclusive))
         .or(`start_at.gte.${periodStartIso},end_at.gt.${periodStartIso}`)
         .order("start_at", { ascending: true });
-  const { data, error } = queryResult;
-  const events = (data ?? []) as CalendarEvent[];
+  const taskResult = userId ? await loadTaskData(supabase, userId) : { tasks: [], error: null };
+  const error = queryResult.error;
+  const taskEvents: CalendarEvent[] = taskResult.tasks
+    .filter((task) => isPendingTask(task) && task.due_date && period.dayKeys.includes(task.due_date))
+    .map((task) => ({ id: `task:${task.id}`, title: task.title, event_type: "task_deadline",
+      start_at: dateKeyToStartIso(task.due_date!), end_at: null, related_company_id: task.related_company_id }));
+  const events = [...(queryResult.data ?? []) as CalendarEvent[], ...taskEvents]
+    .sort((a, b) => a.start_at.localeCompare(b.start_at));
   const eventsByDate = new Map<string, CalendarEvent[]>();
 
   for (const dateKey of period.dayKeys) {
@@ -134,7 +144,7 @@ export default async function CalendarPage({ searchParams }: PageProps) {
   }
 
   const selectedEvent = params.event
-    ? events.find((event) => event.id === params.event)
+    ? events.find((event) => event.id === params.event && event.event_type !== "task_deadline")
     : undefined;
   const selectedDateKey = selectedEvent ? eventDateKey(selectedEvent.start_at) : anchorKey;
   const monthKey = anchorKey.slice(0, 7);
@@ -199,6 +209,7 @@ export default async function CalendarPage({ searchParams }: PageProps) {
           </div>
         </section>
 
+        {taskResult.error && <p role="alert" className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-amber-900">タスク期限を取得できませんでした。予定は引き続き確認できます。</p>}
         {error ? (
           <section className="rounded-xl border border-amber-200 bg-amber-50 p-5 text-amber-900" role="alert">
             <h2 className="font-bold">予定を取得できませんでした</h2>

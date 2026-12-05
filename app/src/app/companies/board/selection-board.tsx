@@ -2,7 +2,6 @@
 
 import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import {
   canAdvanceSelectionStatus,
   isSelectionStatus,
@@ -11,15 +10,17 @@ import {
   type SelectionCompany,
   type SelectionStatus,
 } from "../../../lib/selection-status";
-import { updateSelectionStatus } from "./actions";
+import { readSelectionBoard, updateSelectionStatus } from "./actions";
 
 export function SelectionBoard({ companies, selectedStatus = "" }: {
   companies: SelectionCompany[];
   selectedStatus?: SelectionStatus | "";
 }) {
-  const router = useRouter();
+  const [recoveredBoard, setRecoveredBoard] = useState<{ source: SelectionCompany[]; companies: SelectionCompany[] }>();
+  // A fresh server render supersedes any board snapshot recovered in the client.
+  const currentCompanies = recoveredBoard?.source === companies ? recoveredBoard.companies : companies;
   const [optimisticCompanies, moveCompany] = useOptimistic(
-    companies,
+    currentCompanies,
     (current, change: { id: string; status: SelectionStatus }) =>
       current.map((company) => company.id === change.id
         ? { ...company, selection_status: change.status }
@@ -28,6 +29,7 @@ export function SelectionBoard({ companies, selectedStatus = "" }: {
   const [isPending, startTransition] = useTransition();
   const saving = useRef(false);
   const focusAfterMove = useRef<string | null>(null);
+  const reloadButton = useRef<HTMLButtonElement>(null);
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [overStatus, setOverStatus] = useState<SelectionStatus | null>(null);
   const [error, setError] = useState("");
@@ -38,7 +40,7 @@ export function SelectionBoard({ companies, selectedStatus = "" }: {
 
   useEffect(() => {
     if (!isPending && focusAfterMove.current) {
-      (document.getElementById(`move-${focusAfterMove.current}`) ?? document.getElementById("board-status"))?.focus();
+      (reloadButton.current ?? document.getElementById(`move-${focusAfterMove.current}`) ?? document.getElementById("board-status"))?.focus();
       focusAfterMove.current = null;
     }
   }, [isPending]);
@@ -59,16 +61,29 @@ export function SelectionBoard({ companies, selectedStatus = "" }: {
     startTransition(async () => {
       moveCompany({ id, status });
       try {
-        const result = await updateSelectionStatus(id, status, company.selection_status, company.updated_at);
-        if (!result.ok) {
+        const result = await updateSelectionStatus(id, status, company.selection_status, company.updated_at).catch(() => null);
+        if (result?.ok) {
+          setMessage(`${company.company_name}を${status}へ移動しました。`);
+          return;
+        }
+
+        setMessage("最新の選考状況を確認中…");
+        const latest = await readSelectionBoard();
+        if (!latest.ok) throw new Error("選考ボードを再取得できませんでした。");
+
+        setRecoveredBoard({ source: companies, companies: latest.companies });
+        const latestCompany = latest.companies.find((item) => item.id === id);
+        if (result && "error" in result) {
           setError(result.error);
           setMessage("");
-          startTransition(() => router.refresh());
+        } else if (latestCompany?.selection_status === status) {
+          setMessage(`${latestCompany.company_name}の選考状況が${status}になっていることを確認しました。`);
         } else {
-          setMessage(`${company.company_name}を${status}へ移動しました。`);
+          setError("移動先のステータスは確認できませんでした。最新の選考状況を表示しました。");
+          setMessage("");
         }
       } catch {
-        setError("通信が切断され、選考ステータスの保存結果を確認できませんでした。再読み込みして最新の状態を確認してください。");
+        setError("最新の選考状況を確認できませんでした。再読み込みして最新の状態を確認してください。");
         setMessage("");
         setNeedsReload(true);
       } finally {
@@ -82,11 +97,11 @@ export function SelectionBoard({ companies, selectedStatus = "" }: {
       <p role="status" className="min-h-6 text-sm text-slate-600">{message}</p>
       {error && <p role="alert" className="rounded-md border border-red-200 bg-red-50 p-3 text-red-700">{error}</p>}
       {needsReload && (
-        <button type="button" onClick={() => window.location.reload()} className="min-h-11 rounded-md border border-slate-300 bg-white px-4 text-sm font-medium text-blue-600">
+        <button ref={reloadButton} type="button" onClick={() => window.location.reload()} className="min-h-11 rounded-md border border-slate-300 bg-white px-4 text-sm font-medium text-blue-600">
           ボードを再読み込み
         </button>
       )}
-      {companies.length === 0 && (
+      {currentCompanies.length === 0 && (
         <p className="text-slate-600">まだ企業が登録されていません。「企業一覧・登録」から追加してください。</p>
       )}
       <div

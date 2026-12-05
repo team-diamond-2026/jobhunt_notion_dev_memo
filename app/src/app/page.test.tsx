@@ -5,6 +5,7 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import Home from "./page";
 
+vi.mock("@/lib/supabase/tasks", () => ({ loadTaskData: async () => ({ tasks: [], companies: [], error: null }) }));
 const mocks = vi.hoisted(() => ({ createClient: vi.fn() }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: mocks.createClient }));
 vi.mock("next/link", () => ({ default: (props: ComponentProps<"a">) => <a {...props} /> }));
@@ -56,6 +57,10 @@ describe("統合後のダッシュボード", () => {
     const upcoming = screen.getByRole("region", { name: "直近の予定" });
     expect(within(upcoming).getByRole("link", { name: /最終面接/ }).getAttribute("href")).toContain("event=event-1");
     expect(screen.getByRole("link", { name: "カレンダーを見る" }).getAttribute("href")).toBe("/calendar");
+    expect(screen.getByRole("link", { name: "企業一覧を見る" }).getAttribute("href")).toBe("/companies");
+    expect(screen.getByRole("link", { name: "選考管理ボードを見る" }).getAttribute("href")).toBe("/companies/board");
+    expect(screen.getByRole("link", { name: "未応募を確認" }).getAttribute("href")).toContain("/companies?status=");
+    expect(screen.getByRole("link", { name: "一覧を見る" }).getAttribute("href")).toBe("/companies");
     expect(eventsQuery.order).toHaveBeenCalledWith("start_at", { ascending: true });
     expect(eventsQuery.limit).toHaveBeenCalledWith(5);
     expect(screen.queryByRole("navigation")).toBeNull();

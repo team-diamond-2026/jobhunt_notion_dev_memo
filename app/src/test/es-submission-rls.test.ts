@@ -37,7 +37,7 @@ describe("提出版の実SQL・RLS・権限", () => {
     await db.exec("grant select, insert, update, delete on users, workspaces, companies to authenticated");
     // Simulate Supabase projects with permissive default table grants too.
     await db.exec("alter default privileges in schema public grant all on tables to anon, authenticated");
-    await db.exec(await readFile(new URL("../../../supabase/migrations/202611280001_es_submission_history.sql", import.meta.url), "utf8"));
+    await db.exec(await readFile(new URL("../../../supabase/migrations/20261205060000_es_submission_history.sql", import.meta.url), "utf8"));
     await db.query("insert into auth.users(id) values ($1), ($2)", [owner, other]);
   }, 30_000);
   afterAll(async () => { await db?.close(); });

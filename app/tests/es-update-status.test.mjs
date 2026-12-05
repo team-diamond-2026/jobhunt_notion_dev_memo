@@ -145,7 +145,7 @@ test("real migrations, ES actions and rendered list/detail agree after saves", a
   assert.equal(checkRows.length, 8);
   assert.ok(checkRows.every((row) => row.ok), JSON.stringify(checkRows));
   await db.exec("reset role");
-  await db.exec(migration("202611280001_es_submission_history.sql"));
+  await db.exec(migration("20261205060000_es_submission_history.sql"));
   await db.exec("set role authenticated");
   let userId = OWNER;
   const setUser = async (id) => { userId = id; await db.query("select set_config('request.jwt.claim.sub', $1, false)", [id]); };

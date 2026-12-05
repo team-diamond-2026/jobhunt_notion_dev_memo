@@ -28,11 +28,14 @@ test("提出を記録・再読込し、編集後の本文を提出版と比較�
   const edited = `編集後の本文\n${"LongWord".repeat(40)}`;
   await page.getByLabel("本文", { exact: true }).fill(edited);
   await page.getByRole("button", { name: "変更を保存", exact: true }).click();
+  await expect(page).toHaveURL(/saved=updated/);
+  await page.reload();
   await expect(history.getByText("現在の本文と異なります")).toBeVisible();
   await history.locator("summary").click();
-  await expect(history.getByRole("heading", { name: "提出済み v1" })).toBeVisible();
-  await expect(history.getByText("提出する本文\nチーム開発の経験。", { exact: true })).toBeVisible();
-  await expect(history.getByText(edited, { exact: true })).toBeVisible();
+  const submitted = history.locator("section").filter({ has: page.getByRole("heading", { name: "提出済み v1", exact: true }) });
+  const current = history.locator("section").filter({ has: page.getByRole("heading", { name: "現在 v2", exact: true }) });
+  await expect(submitted.getByText("提出する本文\nチーム開発の経験。", { exact: true })).toBeVisible();
+  await expect(current.getByText(edited, { exact: true })).toBeVisible();
   for (const width of [320, 375, 768, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);

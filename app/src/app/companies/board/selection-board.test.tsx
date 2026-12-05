@@ -3,13 +3,10 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SelectionCompany } from "../../../lib/selection-status";
-import { updateSelectionStatus } from "./actions";
+import { readSelectionBoard, updateSelectionStatus } from "./actions";
 import { SelectionBoard } from "./selection-board";
 
-const { refresh } = vi.hoisted(() => ({ refresh: vi.fn() }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
-
-vi.mock("./actions", () => ({ updateSelectionStatus: vi.fn() }));
+vi.mock("./actions", () => ({ readSelectionBoard: vi.fn(), updateSelectionStatus: vi.fn() }));
 
 const companies: SelectionCompany[] = [{
   id: "00000000-0000-0000-0000-000000000047",
@@ -30,7 +27,10 @@ function dragTo(status: string) {
 }
 
 describe("SelectionBoard", () => {
-  beforeEach(() => vi.resetAllMocks());
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.mocked(readSelectionBoard).mockResolvedValue({ ok: true, companies });
+  });
   afterEach(cleanup);
 
   it("空の列を含めて9ステータスを表示する", () => {
@@ -70,7 +70,7 @@ describe("SelectionBoard", () => {
     expect(screen.getByRole("alert").textContent).toContain("保存失敗");
     expect(within(screen.getByRole("region", { name: "応募済み" })).getByRole("article")).toBeTruthy();
     expect(within(destination).queryByRole("article")).toBeNull();
-    expect(refresh).toHaveBeenCalledOnce();
+    expect(readSelectionBoard).toHaveBeenCalledOnce();
     expect(screen.getByRole<HTMLSelectElement>("combobox").disabled).toBe(false);
   });
 
@@ -93,13 +93,61 @@ describe("SelectionBoard", () => {
     expect(within(screen.getByRole("region", { name: "応募済み" })).queryByRole("article")).toBeNull();
   });
 
-  it("通信切断で保存結果が不明なら再読込まで移動を止める", async () => {
-    vi.mocked(updateSelectionStatus).mockRejectedValue(new Error("network"));
+  it("保存応答が失われても、再取得で移動を確認して次の操作に最新の更新日時を使う", async () => {
+    const updatedCompany = { ...companies[0], selection_status: "一次面接", updated_at: "2026-11-21T00:01:00.000Z" };
+    vi.mocked(updateSelectionStatus).mockRejectedValueOnce(new Error("network")).mockResolvedValueOnce({ ok: true });
+    let complete!: (value: Awaited<ReturnType<typeof readSelectionBoard>>) => void;
+    vi.mocked(readSelectionBoard).mockReturnValueOnce(new Promise((resolve) => { complete = resolve; }));
+
+    render(<SelectionBoard companies={companies} />);
+    await act(async () => { fireEvent.change(screen.getByRole("combobox"), { target: { value: "一次面接" } }); });
+    expect(screen.getByRole("status").textContent).toContain("最新の選考状況を確認中");
+    expect(screen.getByRole<HTMLSelectElement>("combobox").disabled).toBe(true);
+    await act(async () => { complete({ ok: true, companies: [updatedCompany] }); });
+
+    expect(within(screen.getByRole("region", { name: "一次面接" })).getByRole("article")).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toContain("一次面接になっていることを確認しました");
+    expect(screen.getByRole<HTMLSelectElement>("combobox").disabled).toBe(false);
+    expect(updateSelectionStatus).toHaveBeenCalledOnce();
+    await act(async () => { fireEvent.change(screen.getByRole("combobox"), { target: { value: "内定" } }); });
+    expect(updateSelectionStatus).toHaveBeenLastCalledWith(updatedCompany.id, "内定", "一次面接", updatedCompany.updated_at);
+  });
+
+  it("再取得で移動が確認できなければDBの現在値を表示して操作を再開する", async () => {
+    vi.mocked(updateSelectionStatus).mockResolvedValue({ ok: false, outcomeUnknown: true });
     render(<SelectionBoard companies={companies} />);
     await act(async () => { fireEvent.change(screen.getByRole("combobox"), { target: { value: "内定" } }); });
-    expect(screen.getByRole("alert").textContent).toContain("保存結果を確認できません");
+
+    expect(screen.getByRole("alert").textContent).toContain("最新の選考状況を表示しました");
     expect(within(screen.getByRole("region", { name: "応募済み" })).getByRole("article")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "ボードを再読み込み" })).toBeTruthy();
+    expect(screen.getByRole<HTMLSelectElement>("combobox").disabled).toBe(false);
+    expect(updateSelectionStatus).toHaveBeenCalledOnce();
+  });
+
+  it("競合時は再取得した状態を表示し、その後のサーバー再検証も反映する", async () => {
+    const updatedCompany = { ...companies[0], selection_status: "一次面接" };
+    vi.mocked(updateSelectionStatus).mockResolvedValue({ ok: false, error: "別の画面で更新されました" });
+    vi.mocked(readSelectionBoard).mockResolvedValue({ ok: true, companies: [updatedCompany] });
+    const { rerender } = render(<SelectionBoard companies={companies} />);
+    await act(async () => { fireEvent.change(screen.getByRole("combobox"), { target: { value: "内定" } }); });
+
+    expect(screen.getByRole("alert").textContent).toContain("別の画面");
+    expect(within(screen.getByRole("region", { name: "一次面接" })).getByRole("article")).toBeTruthy();
+    expect(updateSelectionStatus).toHaveBeenCalledOnce();
+    rerender(<SelectionBoard companies={[{ ...updatedCompany, selection_status: "最終面接" }]} />);
+    expect(within(screen.getByRole("region", { name: "最終面接" })).getByRole("article")).toBeTruthy();
+  });
+
+  it("通信断後の再取得にも失敗した場合は再読込まで移動を止める", async () => {
+    vi.mocked(updateSelectionStatus).mockRejectedValue(new Error("network"));
+    vi.mocked(readSelectionBoard).mockRejectedValue(new Error("network"));
+    render(<SelectionBoard companies={companies} />);
+    await act(async () => { fireEvent.change(screen.getByRole("combobox"), { target: { value: "内定" } }); });
+    expect(readSelectionBoard).toHaveBeenCalledOnce();
+    expect(screen.getByRole("alert").textContent).toContain("最新の選考状況を確認できませんでした");
+    expect(within(screen.getByRole("region", { name: "応募済み" })).getByRole("article")).toBeTruthy();
+    const reloadButton = screen.getByRole("button", { name: "ボードを再読み込み" });
+    expect(document.activeElement).toBe(reloadButton);
     expect(screen.getByRole<HTMLSelectElement>("combobox").disabled).toBe(true);
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "一次面接" } });
     expect(updateSelectionStatus).toHaveBeenCalledTimes(1);
