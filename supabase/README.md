@@ -12,7 +12,7 @@ This directory contains the reproducible database setup for the Shukatsu OS MVP.
 - `migrations/202610170001_es_document_versioning.sql`
   - Increments `es_documents.version` for every update.
   - Uses the existing `touch_es_documents_updated_at` trigger to keep the displayed final-update time current.
-  - Keeps historical content snapshots out of the MVP; Issue #61 tracks submission-version history.
+  - Keeps only the latest draft; explicit submission snapshots are implemented separately in Issue #61.
 - `migrations/20261114000000_interview_log_access.sql`
   - Reuses the existing interview log schema, ownership policies, and update timestamp trigger.
   - Adds an index for company-specific interview history and limits writes to input columns.
@@ -33,6 +33,11 @@ This directory contains the reproducible database setup for the Shukatsu OS MVP.
   - Adds the signed-in role's explicit grants for the selection board, company detail and company forms. The existing company and workspace ownership policies must be enabled.
 - `checks/selection_board_access.sql`
   - Checks the selection board grants, ownership policies, status constraint and timestamp trigger without changing the database.
+- `migrations/20261205060000_es_submission_history.sql`
+  - Adds `es_submissions`, one snapshot per recorded submission, with the saved document's version, content, title, type, destination and submission timestamp.
+  - Uses an invoker trigger and row locks to capture consistent owned data and reject stale versions. Owners can read their snapshots and correct only `submitted_at`; snapshot content cannot be edited through the authenticated API.
+  - Apply before using the submission history UI. Run `checks/es_submission_history.sql` and confirm all eight checks are true, then verify the flow with test accounts.
+  - Deleting an ES cascades to its snapshots. Company renames and document reassignment leave historical destination names intact.
 
 ## MVP tables
 
@@ -45,6 +50,7 @@ The migration creates these tables:
 - `companies`
 - `applications`
 - `es_documents`
+- `es_submissions`
 - `interview_logs`
 - `tasks`
 - `events`
@@ -121,6 +127,7 @@ This means the current companies list, detail, edit, delete, and dashboard queri
 - `workspaces`: access is limited to the owning `user_id`.
 - `companies`: access is limited to `companies.user_id = auth.uid()`.
 - `applications`, `es_documents`, and `interview_logs`: access is inherited through the related company.
+- `es_submissions`: the insert trigger captures ownership through the ES company; read/date correction is limited to the recorded `user_id`. Snapshot data is protected by column privileges. No standalone DELETE/TRUNCATE is granted.
 - `tasks`, `events`, `pages`, and `templates`: access is inherited through the related workspace.
 - `page_blocks`: access is inherited through the parent page and workspace.
 
