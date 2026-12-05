@@ -29,6 +29,10 @@ This directory contains the reproducible database setup for the Shukatsu OS MVP.
   - Requires the MVP RLS policies on events, workspaces, and companies. Event writes are limited to the fields used by the calendar forms, with ownership enforced by RLS.
 - `checks/calendar_access.sql`
   - Checks the required calendar grants and ownership policies without reading application rows or changing the database.
+- `migrations/20261128063000_selection_company_access.sql`
+  - Adds the signed-in role's explicit grants for the selection board, company detail and company forms. The existing company and workspace ownership policies must be enabled.
+- `checks/selection_board_access.sql`
+  - Checks the selection board grants, ownership policies, status constraint and timestamp trigger without changing the database.
 
 ## MVP tables
 
