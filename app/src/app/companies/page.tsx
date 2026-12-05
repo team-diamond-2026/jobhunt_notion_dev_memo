@@ -182,6 +182,7 @@ export default async function CompaniesPage({ searchParams }: PageProps) {
                   <div className="mt-3 flex flex-wrap gap-2 border-t border-slate-200 pt-4">
                     <Link href={`/companies/${company.id}`} className="ui-button ui-primary flex-1">詳細</Link>
                     <Link href={`/companies/${company.id}/edit`} className="ui-button ui-secondary flex-1">編集</Link>
+                    <Link href={`/tasks?company=${company.id}`} className="ui-button ui-secondary">関連タスク</Link>
                     <form action={deleteCompany}>
                       <input type="hidden" name="company_id" value={company.id} />
                       <button type="submit" className="ui-button ui-danger" aria-label={`${company.company_name}を削除`}>削除</button>

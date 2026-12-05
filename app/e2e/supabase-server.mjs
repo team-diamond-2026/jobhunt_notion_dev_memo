@@ -10,6 +10,8 @@ const companies = [
   { id: otherCompanyId, user_id: userId, company_name: "別の企業", industry: "通信", motivation_level: 3, selection_status: "ES提出", memo: "", created_at: "2026-11-13T00:00:00Z", updated_at: "2026-11-13T00:00:00Z" },
 ];
 let logs = [];
+let pages = [];
+const workspaces = [{ id: "00000000-0000-0000-0000-000000000003", user_id: userId, created_at: "2026-11-14T00:00:00Z" }];
 let failNextSave = false;
 let companiesEmpty = false;
 
@@ -20,12 +22,13 @@ createServer(async (req, res) => {
     res.end(JSON.stringify(data));
   };
   if (url.pathname === "/health") return send({ ok: true });
-  if (url.pathname === "/test/reset") { logs = []; failNextSave = false; companiesEmpty = false; return send({ ok: true }); }
+  if (url.pathname === "/test/reset") { logs = []; pages = []; failNextSave = false; companiesEmpty = false; return send({ ok: true }); }
   if (url.pathname === "/test/fail-next-save") { failNextSave = true; return send({ ok: true }); }
   if (url.pathname === "/test/no-companies") { companiesEmpty = true; return send({ ok: true }); }
   if (url.pathname === "/auth/v1/user") return send({ id: userId, aud: "authenticated", role: "authenticated", email: "test@example.com", user_metadata: { display_name: "テスト学生" }, created_at: "2026-11-14T00:00:00Z" });
   if (!url.pathname.startsWith("/rest/v1/")) return send({ message: "not found" }, 404);
   const table = url.pathname.split("/").at(-1);
+  const records = table === "pages" ? pages : logs;
   const matches = (row) => [...url.searchParams].every(([key, value]) => {
     if (!value.startsWith("eq.")) return true;
     return String(key === "companies.user_id" ? companies.find((c) => c.id === row.company_id)?.user_id : row[key]) === value.slice(3);
@@ -38,15 +41,16 @@ createServer(async (req, res) => {
     let saved;
     if (req.method === "POST") {
       saved = { ...values, id: randomUUID(), created_at: new Date().toISOString(), updated_at: new Date().toISOString() };
-      logs.push(saved);
+      records.push(saved);
     } else {
-      saved = logs.find(matches);
+      saved = records.find(matches);
       if (saved) Object.assign(saved, values, { updated_at: new Date().toISOString() });
     }
     const rows = saved ? [{ id: saved.id }] : [];
     return send(req.headers.accept?.includes("vnd.pgrst.object+json") ? rows[0] ?? null : rows, req.method === "POST" ? 201 : 200);
   }
-  let rows = (table === "companies" ? companiesEmpty ? [] : companies : logs).filter(matches);
+  let rows = (table === "companies" ? companiesEmpty ? [] : companies : table === "workspaces" ? workspaces : records).filter(matches);
+  if (table === "pages") rows = rows.sort((a, b) => b.updated_at.localeCompare(a.updated_at));
   if (table === "interview_logs") rows = rows.map((log) => ({ ...log, companies: companies.find((c) => c.id === log.company_id) }))
     .sort((a, b) => b.interview_date.localeCompare(a.interview_date) || b.created_at.localeCompare(a.created_at));
   return send(req.headers.accept?.includes("vnd.pgrst.object+json") ? rows[0] ?? null : rows);
