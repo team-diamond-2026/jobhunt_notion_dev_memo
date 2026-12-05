@@ -21,7 +21,10 @@ SupabaseのプロジェクトURLやキーを変更した場合は、`app/.env.lo
 NEXT_PUBLIC_SUPABASE_URL=https://<project-ref>.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=<publishable-or-anon-key>
 NEXT_PUBLIC_APP_URL=http://localhost:3000
+NEXT_PUBLIC_SITE_URL=https://jobhunt-notion-dev-memo.vercel.app
 ```
+
+本番Vercel環境では `NEXT_PUBLIC_SITE_URL` を本番URLに設定する。Preview URLは設定しない。ローカルでは `http://localhost:3000` に設定する。
 
 確認方法:
 
@@ -37,12 +40,13 @@ NEXT_PUBLIC_APP_URL=http://localhost:3000
 
 Supabase Dashboardの `Authentication > URL Configuration` で次を設定する。
 
-- Site URL（現在の設定）: `https://jobhunt-notion-dev-memo.vercel.app/login`
+- Site URL: `https://jobhunt-notion-dev-memo.vercel.app`
 - Redirect URLs:
   - `http://localhost:3000/**`
+  - `https://jobhunt-notion-dev-memo.vercel.app/auth/callback`
   - `https://jobhunt-notion-dev-memo.vercel.app/reset-password`
 
-本番の `/reset-password` はRedirect URLへ登録済み。Site URLは現在 `/login` が設定されており、登録後の確認メールからログイン画面へ戻す用途として利用する。
+確認メールは `/auth/callback` でセッションを確立し、ダッシュボードへ遷移する。Preview deploymentのURLは削除される可能性があるため、Site URLには設定しない。
 
 本アプリのパスワード再設定メールは、現在のアクセス元を基準に次のページへ遷移する。
 
@@ -73,7 +77,7 @@ Supabase Dashboardの `Authentication > URL Configuration` で次を設定する
 1. `/login` で「アカウントを作成する」を選ぶ。
 2. 新規メールアドレス、6文字以上のパスワード、表示名を入力する。
 3. 登録完了メッセージが表示され、確認メールが届くことを確認する。
-4. メール内の確認リンクを開き、現在設定されているSite URLのログイン画面へ遷移する。
+4. メール内の確認リンクを開き、本番の `/auth/callback` を経由してダッシュボードへ遷移する。
 5. `/login` から登録したメールアドレスとパスワードでログインする。
 6. ダッシュボードが表示されることを確認する。
 7. ログアウト後、再度ログインできることを確認する。
@@ -93,8 +97,10 @@ Supabase Dashboardの `Authentication > URL Configuration` で次を設定する
 ## 5. 設定変更時のチェックリスト
 
 - [ ] 対象SupabaseプロジェクトとProject refを確認した
-- [ ] Site URLを開発/本番の実URLに設定した
+- [x] Site URLを `https://jobhunt-notion-dev-memo.vercel.app` に設定した
 - [ ] `http://localhost:3000/reset-password` を登録した
+- [ ] `http://localhost:3000/auth/callback` を登録した
+- [ ] `https://jobhunt-notion-dev-memo.vercel.app/auth/callback` を登録した
 - [x] `https://jobhunt-notion-dev-memo.vercel.app/reset-password` を登録した
 - [ ] Email providerとConfirm emailを確認した
 - [ ] `app/.env.local` の3つの環境変数を設定した

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
+  getAuthRedirectUrl,
   requestPasswordReset,
   signIn,
   signUp,
@@ -106,7 +107,7 @@ export default function LoginPage() {
 
     try {
       if (isReset) {
-        const redirectTo = `${window.location.origin}/reset-password`;
+        const redirectTo = getAuthRedirectUrl("/reset-password");
         await requestPasswordReset(email, redirectTo);
         setSuccessMessage(
           "パスワード再設定メールを送信しました。メール内のリンクから新しいパスワードを設定してください。",
@@ -143,7 +144,12 @@ export default function LoginPage() {
           return;
         }
 
-        await signUp(email, password, displayName.trim());
+        await signUp(
+          email,
+          password,
+          displayName.trim(),
+          getAuthRedirectUrl("/auth/callback"),
+        );
         setSuccessMessage(
           "アカウントを作成しました。確認メールを送信したので、メール内のリンクを開いてからログインしてください。",
         );

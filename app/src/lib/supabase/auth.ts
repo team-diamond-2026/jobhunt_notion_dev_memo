@@ -1,9 +1,26 @@
 import { createClient } from './client'
 
+const PRODUCTION_SITE_URL = 'https://jobhunt-notion-dev-memo.vercel.app'
+
+export function getAuthRedirectUrl(path: string) {
+  if (typeof window === 'undefined') return path
+
+  const configuredSiteUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim().replace(/\/$/, '')
+  const isVercelPreview = window.location.hostname.endsWith('.vercel.app')
+  const siteUrl = configuredSiteUrl || (isVercelPreview ? PRODUCTION_SITE_URL : window.location.origin)
+
+  return `${siteUrl}${path.startsWith('/') ? path : `/${path}`}`
+}
+
 /**
  * ユーザーをサインアップする
  */
-export async function signUp(email: string, password: string, displayName?: string) {
+export async function signUp(
+  email: string,
+  password: string,
+  displayName?: string,
+  emailRedirectTo?: string,
+) {
   const supabase = createClient()
   
   const { data, error } = await supabase.auth.signUp({
@@ -13,6 +30,7 @@ export async function signUp(email: string, password: string, displayName?: stri
       data: {
         display_name: displayName || email,
       },
+      ...(emailRedirectTo ? { emailRedirectTo } : {}),
     },
   })
   
