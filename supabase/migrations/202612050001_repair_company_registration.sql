@@ -152,7 +152,7 @@ create or replace function public.create_company_with_deadline(
 )
 returns uuid
 language plpgsql
-security invoker
+security definer
 set search_path = ''
 as $$
 declare
