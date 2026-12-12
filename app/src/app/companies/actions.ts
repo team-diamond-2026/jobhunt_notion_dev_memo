@@ -12,10 +12,7 @@ import {
   isSelectionStatus,
   SELECTION_STATUS_OPTIONS,
 } from "../../lib/selection-status";
-import {
-  deadlineDateKeyToIso,
-  normalizeTaskPriority,
-} from "../../lib/task";
+import { normalizeTaskPriority } from "../../lib/task";
 
 function getIndustryValues(formData: FormData) {
   const category = String(formData.get("industry_category") || "").trim();
@@ -67,15 +64,13 @@ function getDeadlineValues(formData: FormData) {
     throw new Error("締切タスク名と締切日はセットで入力してください");
   }
 
-  const dueDate = deadlineDateKeyToIso(date);
-
-  if (!dueDate) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
     throw new Error("締切日の形式が正しくありません");
   }
 
   return {
     title,
-    due_date: dueDate,
+    due_date: `${date}T23:59:59+09:00`,
     priority,
   };
 }
@@ -132,15 +127,20 @@ export async function createCompany(formData: FormData) {
         p_deadline_due_date: deadline.due_date,
         p_deadline_priority: deadline.priority,
       })
-    : await supabase.from("companies").insert(companyValues);
+    : await supabase.rpc("create_company", {
+        p_company_name: companyValues.company_name,
+        p_industry_category: companyValues.industry_category,
+        p_industry: companyValues.industry,
+        p_motivation_level: companyValues.motivation_level,
+        p_selection_status: companyValues.selection_status,
+        p_memo: companyValues.memo,
+      });
 
   if (error) {
     throw new Error(`企業登録に失敗しました: ${error.message}`);
   }
 
-  revalidatePath("/");
   revalidatePath("/companies");
-  revalidatePath("/companies/board");
 }
 
 export async function deleteCompany(formData: FormData) {
@@ -170,9 +170,7 @@ export async function deleteCompany(formData: FormData) {
     throw new Error(`企業削除に失敗しました: ${error.message}`);
   }
 
-  revalidatePath("/");
   revalidatePath("/companies");
-  revalidatePath("/companies/board");
 }
 
 export async function updateCompany(formData: FormData) {
@@ -219,6 +217,7 @@ export async function updateCompany(formData: FormData) {
   if (currentCompanyError || !currentCompany) {
     throw new Error("更新対象の企業が見つかりません");
   }
+
   const companyPath = `/companies/${companyId}`;
   const conflictPath = formData.get("return_to") === "edit"
     ? `${companyPath}/edit?error=conflict`
@@ -255,7 +254,6 @@ export async function updateCompany(formData: FormData) {
     if (error) {
       throw new Error(`企業と締切タスクの更新に失敗しました: ${error.message}`);
     }
-
     if (!data) {
       redirect(conflictPath);
     }
@@ -287,8 +285,7 @@ export async function updateCompany(formData: FormData) {
 
   revalidatePath("/");
   revalidatePath("/companies");
-  revalidatePath("/companies/board");
-  revalidatePath(companyPath);
-  revalidatePath(`${companyPath}/edit`);
-  redirect(companyPath);
+  revalidatePath(`/companies/${companyId}`);
+  revalidatePath(`/companies/${companyId}/edit`);
+  redirect(`/companies/${companyId}`);
 }
