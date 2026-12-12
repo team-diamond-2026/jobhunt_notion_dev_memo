@@ -34,6 +34,8 @@ describe("実際のPostgresで面接ログのRLSを検証", () => {
     await db.query("insert into auth.users (id) values ($1), ($2)", [userId, otherUserId]);
     const sql = await readFile(new URL("../../../supabase/migrations/20261114000000_interview_log_access.sql", import.meta.url), "utf8");
     await db.exec(sql);
+    const repair = await readFile(new URL("../../../supabase/migrations/202612120001_restore_interview_log_access.sql", import.meta.url), "utf8");
+    await db.exec(repair);
   }, 30_000);
   afterAll(async () => { await db?.close(); });
   beforeEach(async () => {
