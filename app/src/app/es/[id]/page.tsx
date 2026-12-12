@@ -7,10 +7,13 @@ import {
 } from "@/lib/es";
 import { createClient } from "@/lib/supabase/server";
 import { deleteEsDocument } from "../actions";
+import { SubmissionForm } from "@/components/es/submission-form";
+import { SubmissionHistory } from "@/components/es/submission-history";
+import type { EsSubmission } from "@/lib/es-submission";
 
 type PageProps = {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ saved?: "created" | "updated"; error?: string }>;
+  searchParams: Promise<{ saved?: "created" | "updated" | "submitted"; error?: string }>;
 };
 
 export default async function EsDetailPage({ params, searchParams }: PageProps) {
@@ -47,6 +50,15 @@ export default async function EsDetailPage({ params, searchParams }: PageProps) 
     notFound();
   }
 
+  const { data: submissions, error: historyError } = await supabase
+    .from("es_submissions")
+    .select("id,document_id,submitted_at,company_id,company_name,source_version,title,doc_type,content,created_at")
+    .eq("document_id", id)
+    .eq("user_id", user.id)
+    .order("submitted_at", { ascending: false })
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: false });
+
   return (
     <div className="ui-workspace">
       <div className="ui-toolbar ui-toolbar-narrow"><Link href="/es" className="ui-link">← ES一覧へ戻る</Link><div><Link href={`/es?company=${company.id}`} className="ui-link">{company.company_name}のES</Link><Link href={`/es/${id}/edit`} className="ui-button ui-primary">編集</Link></div></div>
@@ -54,6 +66,7 @@ export default async function EsDetailPage({ params, searchParams }: PageProps) 
       <main id="main-content" className="ui-main ui-main-narrow space-y-6">
         {query.saved === "created" ? <div className="ui-feedback ui-feedback-success" role="status">ESを作成しました。現在のバージョンは v{document.version} です。</div> : null}
         {query.saved === "updated" ? <div className="ui-feedback ui-feedback-success" role="status">ESを更新しました。現在のバージョンは v{document.version} です。</div> : null}
+        {query.saved === "submitted" ? <div className="ui-feedback ui-feedback-success" role="status">提出版を記録しました。</div> : null}
         {query.error ? <div className="ui-feedback ui-feedback-error" role="alert">{query.error}</div> : null}
 
         <article className="ui-panel">
@@ -88,13 +101,25 @@ export default async function EsDetailPage({ params, searchParams }: PageProps) 
             </div>
           </dl>
           <p className="mt-4 border-t border-slate-100 pt-4 text-xs leading-5 text-slate-500">
-            日時は日本時間です。編集して保存するたびにバージョンが1つ上がります。同じ秒の保存もバージョンで区別できます。MVPでは過去バージョンの本文は保持しません。
+            日時は日本時間です。編集して保存するたびにバージョンが1つ上がります。同じ秒の保存もバージョンで区別できます。提出済みとして記録した本文は、その後の編集でも変わりません。
           </p>
         </section>
 
+        <section className="ui-panel" aria-labelledby="record-submission-heading">
+          <h2 id="record-submission-heading" className="font-bold text-slate-950">提出版を記録</h2>
+          <SubmissionForm documentId={document.id} version={document.version}
+            companyName={company.company_name} hasContent={Boolean(document.content.trim())} />
+        </section>
+
+        {historyError ? (
+          <div role="alert" className="ui-feedback ui-feedback-error">提出版の履歴を取得できませんでした。ページを再読み込みしてください。</div>
+        ) : (
+          <SubmissionHistory submissions={(submissions ?? []) as EsSubmission[]} document={document} companyName={company.company_name} />
+        )}
+
         <section className="ui-panel border border-rose-200">
           <h2 className="font-bold text-slate-950">このESを削除</h2>
-          <p className="mt-1 text-sm text-slate-600">削除した内容は元に戻せません。</p>
+          <p className="mt-1 text-sm text-slate-600">提出版の履歴も削除されます。削除した内容は元に戻せません。</p>
           <form action={deleteEsDocument} className="mt-4">
             <input type="hidden" name="document_id" value={document.id} />
             <button type="submit" className="ui-button ui-danger">ESを削除</button>
